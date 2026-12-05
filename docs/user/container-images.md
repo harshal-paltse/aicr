@@ -543,6 +543,11 @@ AICR pins some images directly in this repository — in `recipes/components/<na
 
 Air-gapped OpenShift deployments must separately mirror the relevant Red Hat certified-operator catalog (`redhat-operators`) alongside the images this BOM does track. See the [OpenShift documentation on mirroring Operator catalogs](https://docs.openshift.com/container-platform/latest/operators/admin/olm-restricted-networks.html) for the OLM-specific mirroring workflow, and this repo's [air-gap mirroring guide](air-gap-mirror.md) for the images this BOM tracks.
 
+The `gpu-operator-ocp` ClusterPolicy pins its DCGM operands by digest, overriding the CSV's image references, so an air-gapped OpenShift cluster must also mirror these two images, which are the certified v26.7.1 bundle's own. `aicr mirror list` does not list them because it scans the unrendered template:
+
+- `nvcr.io/nvidia/cloud-native/dcgm@sha256:e27d66b5b7a7a56a95fc7fe8538fadd73122aa22cbec02ab1543f1d5d01b48a1`
+- `nvcr.io/nvidia/k8s/dcgm-exporter@sha256:148b0c025e5f2850256816fa33754fbf4733b7a086697a95613fc0ba3db5b003`
+
 The trade-off is intentional. Pinning an image gives reproducibility; deferring to the upstream chart lets security patches flow without an AICR release. The split is policy, not oversight — see the [supply chain epic](https://github.com/NVIDIA/aicr/issues/739) for how each component's policy is being made explicit.
 
 **Opt-in values enabled by a leaf override or mixin are a fourth gap.** A handful of images only appear once a component's *values*, not just its enablement, are overridden outside the shared `recipes/components/<name>/values.yaml` this BOM renders (`tools/bom/main.go`'s `renderHelmComponent` resolves each component against only its base values file, so it cannot see leaf or mixin overrides). Twelve known cases. Eleven are NVSentinel's, none counted in the `nvsentinel` row's image count above, and the twelfth is the AKS device plugin. Nine set a `global.*` toggle:
