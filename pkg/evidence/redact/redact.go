@@ -100,7 +100,9 @@ const (
 	//   - v17 widened the per-test images carrier (boundImages) to keep an
 	//     image record with a sha512 digest.
 	//   - v18 added the orchestrator's skipReason codes and the failReason key.
-	PolicyVersion = "v18"
+	//   - v19 added the text scrub's ECR registry-host account alias (shared with the
+	//     ARN account alias) and the GCP project alias (project-N).
+	PolicyVersion = "v19"
 )
 
 // headerMetadataAllowlist is the fail-closed set of snapshot header metadata

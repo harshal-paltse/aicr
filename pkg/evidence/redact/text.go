@@ -47,6 +47,12 @@ import (
 //   - IPv4 addresses, IPv6 addresses (the eight-group and the :: forms) and
 //     MAC addresses are aliased ipv4-N, ipv6-N and mac-N;
 //   - the account field of an AWS ARN is aliased account-N;
+//   - the account in an ECR registry host (<account>.dkr.ecr.<region>.amazonaws.com)
+//     is aliased account-N too, so one account reads the same in an ARN and in
+//     an image reference;
+//   - the project in a gcr.io/<project> or <region>-docker.pkg.dev/<project>
+//     image reference is aliased project-N; a caller that wants a known public
+//     project readable lists the image reference in Preserve;
 //   - a JWT is replaced by jwt-redacted without an alias.
 //
 // The scrubber is not a guarantee that nothing sensitive remains: a free-form
@@ -81,6 +87,7 @@ const (
 	aliasIPv6      = "ipv6"
 	aliasMAC       = "mac"
 	aliasAccount   = "account"
+	aliasProject   = "project"
 	jwtRedacted    = "jwt-redacted"
 )
 
@@ -92,6 +99,7 @@ var textAppliedRules = []string{
 	"text.alias:ipv6",
 	"text.alias:mac",
 	"text.alias:node",
+	"text.alias:project",
 	"text.alias:uuid",
 	"text.omit:jwt",
 }
@@ -107,6 +115,16 @@ var (
 	textAWSARN = regexp.MustCompile(`\b(arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:)([0-9]{12})(:)`)
 	textJWT    = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b`)
 )
+
+// An ECR registry host starts with the 12-digit account that owns it, so the
+// account is aliased like the one in an ARN: <account>.dkr.ecr.<region>.amazonaws.com
+// (also ecr-fips and the China partition).
+var textECRHost = regexp.MustCompile(`\b([0-9]{12})(\.dkr\.ecr(?:-fips)?\.[a-z0-9-]+\.amazonaws\.com(?:\.cn)?)\b`)
+
+// A Google Container Registry or Artifact Registry host is followed by the
+// project that owns the image: gcr.io/<project>/... (regional hosts such as
+// us.gcr.io included) and <region>-docker.pkg.dev/<project>/...
+var textGCPProject = regexp.MustCompile(`\b((?:gcr\.io|[a-z0-9-]+-docker\.pkg\.dev)/)([a-z][a-z0-9-]{4,28}[a-z0-9])\b`)
 
 // Scrub returns in with every rule applied. Aliases are stable across calls
 // on the same receiver.
@@ -151,6 +169,14 @@ func (s *TextScrubber) Scrub(in string) string {
 	in = textAWSARN.ReplaceAllStringFunc(in, func(m string) string {
 		parts := textAWSARN.FindStringSubmatch(m)
 		return parts[1] + s.alias(aliasAccount, parts[2]) + parts[3]
+	})
+	in = textECRHost.ReplaceAllStringFunc(in, func(m string) string {
+		parts := textECRHost.FindStringSubmatch(m)
+		return s.alias(aliasAccount, parts[1]) + parts[2]
+	})
+	in = textGCPProject.ReplaceAllStringFunc(in, func(m string) string {
+		parts := textGCPProject.FindStringSubmatch(m)
+		return parts[1] + s.alias(aliasProject, parts[2])
 	})
 	in = textJWT.ReplaceAllStringFunc(in, func(string) string {
 		s.jwts++

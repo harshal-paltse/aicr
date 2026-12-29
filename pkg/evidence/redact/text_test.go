@@ -58,6 +58,27 @@ func TestTextScrubberRules(t *testing.T) {
 			want: "arn:aws:iam::account-1:role/x and arn:aws:eks:us-west-2:account-1:cluster/y",
 		},
 		{
+			name: "ecr account shares the arn account alias",
+			in:   "arn:aws:iam::123456789012:role/x pulled 123456789012.dkr.ecr.us-west-2.amazonaws.com/team/img:1 and 210987654321.dkr.ecr-fips.us-gov-west-1.amazonaws.com/b",
+			want: "arn:aws:iam::account-1:role/x pulled account-1.dkr.ecr.us-west-2.amazonaws.com/team/img:1 and account-2.dkr.ecr-fips.us-gov-west-1.amazonaws.com/b",
+		},
+		{
+			name: "gcp project aliased in gcr.io and artifact registry hosts",
+			in:   "gcr.io/my-gcp-project/app:1 us.gcr.io/my-gcp-project/app europe-west1-docker.pkg.dev/other-project-42/repo/img",
+			want: "gcr.io/project-1/app:1 us.gcr.io/project-1/app europe-west1-docker.pkg.dev/project-2/repo/img",
+		},
+		{
+			name:     "a preserved public project stays readable",
+			scrubber: TextScrubber{Preserve: []string{"us-docker.pkg.dev/gce-ai-infra/gpudirect-tcpxo/tcpgpudmarxd-dev"}},
+			in:       "pull us-docker.pkg.dev/gce-ai-infra/gpudirect-tcpxo/tcpgpudmarxd-dev now, not gcr.io/my-gcp-project/app",
+			want:     "pull us-docker.pkg.dev/gce-ai-infra/gpudirect-tcpxo/tcpgpudmarxd-dev now, not gcr.io/project-1/app",
+		},
+		{
+			name: "short or malformed registry owners are kept",
+			in:   "123456.dkr.ecr.us-west-2.amazonaws.com/x gcr.io/abc/x registry.k8s.io/pause",
+			want: "123456.dkr.ecr.us-west-2.amazonaws.com/x gcr.io/abc/x registry.k8s.io/pause",
+		},
+		{
 			name: "jwt removed",
 			in:   "Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6IjEyMyJ9.eyJzdWIiOiJzeXN0ZW06c2VydmljZWFjY291bnQifQ.c2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJl end",
 			want: "Authorization: Bearer jwt-redacted end",
@@ -183,5 +204,14 @@ func TestTextScrubberIgnoresBlankEntries(t *testing.T) {
 	s := &TextScrubber{Preserve: []string{"", "keep-10.0.0.1"}, NodeNames: []string{" ", "", "n1"}}
 	if got := s.Scrub("keep-10.0.0.1 10.0.0.2 n1"); got != "keep-10.0.0.1 ipv4-1 node-1" {
 		t.Errorf("Scrub() = %q", got)
+	}
+}
+
+func TestTextScrubberRegistryReport(t *testing.T) {
+	s := &TextScrubber{}
+	s.Scrub("gcr.io/my-gcp-project/a 123456789012.dkr.ecr.us-east-1.amazonaws.com/b")
+	want := []string{"account: 1 distinct value(s) aliased", "project: 1 distinct value(s) aliased"}
+	if got := s.Report(); !slices.Equal(got, want) {
+		t.Errorf("Report() = %v, want %v", got, want)
 	}
 }
